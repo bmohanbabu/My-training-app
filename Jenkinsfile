@@ -1,62 +1,51 @@
-#!groovy
-properties([buildDiscarder(logRotator(artifactDaysToKeepStr: '', artifactNumToKeepStr: '', daysToKeepStr: '', numToKeepStr: '3'))])
-
-node {
-   /* 
-    stage('Checkout') { 
-   git branch: 'development', credentialsId: '7eae45e3-b94b-46b4-b754-5bffe4afd2fb', url: ' https://github.com/mohansoftwares/maven-web-application.git'
-
-   }
- */
- 
- stage('Checkout'){
-
-     checkout scm
-  }
-  
-   stage('Testing')
-   {
-    if(isUnix()){
-     sh 'mvn test'
-      }
-      else{
-       bat 'mvn test'   
-      }
-   }
-   /*
-   stage('SonarQube Report Generation')
-   {
-    if(isUnix()){
-     sh 'mvn sonar:sonar'
-      }
-      else{
-       bat 'mvn sonar:sonar'   
-      }
-   }
-    
-    stage('NexusDeploy')
-   {
-    if(isUnix()){
-     sh 'mvn deploy'
-      }
-      else{
-       bat 'mvn deploy'   
-      }
-   }
-   
-   stage ('Deploy to Tomcat'){
-       
-       sh 'echo deploying application into tomcat'
-       sh 'cp $WORKSPACE/target/*.war /Users/bhaskarreddyl/BhaskarReddyL/Softwares/Running/apache-tomcat-9.0.12/webapps/'
-       sh 'echo deploymnet done'
-   }
-   */
-   stage ('Email Notifcation'){
-       
-       mail bcc: '', body: '''Build done
-
-Regards,
-Mithun Technologies''', cc: 'bhaskar0504@gmail.com', from: '', replyTo: '', subject: 'Deployment done', to: 'devopstrainingblr@gmail.com,satyaswarup.inbox@gmail.com'
-   } 
-    
+pipeline {
+    agent {
+        label 'Linux1'
+    }
+    environment {
+        // Define your Docker Hub username and repository name
+        DOCKER_REPO = 'techwonders/enterprise-demo'
+        // Specify the Credential ID created in Jenkins for authentication
+        DOCKER_CREDENTIAL_ID = 'dockerhub-creds'
+    }
+    stages {
+        
+        stage('Checkout') {
+            steps {
+                git branch: 'development', credentialsId: 'github-ssh-key', url: 'https://github.com/bmohanbabu/maven-web-application'
+            }
+        }
+        stage('Build Docker Image') {
+            steps {
+                script {
+                    // Builds the image from the Dockerfile in the project root
+                    // Tags the image with both 'latest' and the unique build number
+                    dockerImage = docker.build("${DOCKER_REPO}:latest", "-f Dockerfile .")
+                    dockerImageTag = docker.build("${DOCKER_REPO}:${env.BUILD_ID}")
+                }
+            }
+        }
+        
+        stage('Push to Registry') {
+            steps {
+                script {
+                    // Authenticates against the default public Docker Hub registry
+                    // Uses the stored credentials mask to hide credentials from logs
+                    docker.withRegistry('https://index.docker.io/v1/', DOCKER_CREDENTIAL_ID) {
+                        dockerImage.push('latest')
+                        dockerImage.push("${env.BUILD_ID}")
+                    }
+                }
+            }
+        }
+        
+        stage('Cleanup Local Images') {
+            steps {
+                // Removes local build artifacts to keep the host agent disk clean
+                sh "docker rmi ${DOCKER_REPO}:latest"
+                sh "docker rmi ${DOCKER_REPO}:${env.BUILD_ID}"
+            }
+        }
+    }
+}
 }
