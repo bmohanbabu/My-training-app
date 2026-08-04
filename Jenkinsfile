@@ -1,51 +1,31 @@
 pipeline {
-    agent {
-        label 'Linux1'
+    agent any
+   tools {
+     maven 'Maven-3.9.16'   
     }
     environment {
-        // Define your Docker Hub username and repository name
-        DOCKER_REPO = 'techwonders/enterprise-demo'
-        // Specify the Credential ID created in Jenkins for authentication
-        DOCKER_CREDENTIAL_ID = 'dockerhub-creds'
+        TOMCAT_USER = 'Mohan'
+        TOMCAT_SERVER = '3.108.184.208' 
+        WAR_NAME = 'maven-web-application.war'
     }
     stages {
-        
         stage('Checkout') {
             steps {
-                git branch: 'development', credentialsId: 'github-ssh-key', url: 'https://github.com/bmohanbabu/maven-web-application'
+                git branch: 'main', credentialsId: 'Github', url: 'https://github.com/bmohanbabu/My-training-app'
             }
         }
-        stage('Build Docker Image') {
+        stage('Build') {
             steps {
-                script {
-                    // Builds the image from the Dockerfile in the project root
-                    // Tags the image with both 'latest' and the unique build number
-                    dockerImage = docker.build("${DOCKER_REPO}:latest", "-f Dockerfile .")
-                    dockerImageTag = docker.build("${DOCKER_REPO}:${env.BUILD_ID}")
-                }
+            
+
+                // Run the build on a Unix agent. You must have Maven installed.
+                sh 'mvn clean package'
             }
-        }
-        
-        stage('Push to Registry') {
-            steps {
-                script {
-                    // Authenticates against the default public Docker Hub registry
-                    // Uses the stored credentials mask to hide credentials from logs
-                    docker.withRegistry('https://index.docker.io/v1/', DOCKER_CREDENTIAL_ID) {
-                        dockerImage.push('latest')
-                        dockerImage.push("${env.BUILD_ID}")
-                    }
-                }
-            }
-        }
-        
-        stage('Cleanup Local Images') {
-            steps {
-                // Removes local build artifacts to keep the host agent disk clean
-                sh "docker rmi ${DOCKER_REPO}:latest"
-                sh "docker rmi ${DOCKER_REPO}:${env.BUILD_ID}"
-            }
-        }
     }
+       stage('Tomcat Deployment') {
+       steps {
+           sh 'sudo cp target/*.war /opt/tomcat-9/webapps'
+       }
+}
 }
 }
